@@ -1,0 +1,57 @@
+services:
+  ollama:
+    image: ollama/ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    # Note: L'image qwen3:8b n'est pas incluse par défaut, vous devrez l'installer avec:
+    # docker exec -it hackathon-rag-engine-ollama-1 ollama pull qwen3:8b
+    # (ou exec sur le conteneur ollama)
+
+  ai-engine:
+    build:
+      context: ./ai-engine
+    ports:
+      - "8000:8000"
+    environment:
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - CHROMA_PERSIST_DIR=/app/chroma_db
+    volumes:
+      - chroma_data:/app/chroma_db
+    depends_on:
+      - ollama
+    restart: on-failure
+
+  gateway:
+    build:
+      context: ./gateway
+    ports:
+      - "4000:4000"
+    environment:
+      - AI_ENGINE_URL=http://ai-engine:8000
+    depends_on:
+      - ai-engine
+    restart: on-failure
+
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_GATEWAY_URL=http://localhost:4000
+    depends_on:
+      - gateway
+    restart: on-failure
+
+volumes:
+  ollama_data:
+  chroma_data:
